@@ -1,0 +1,59 @@
+# ==============================================================================
+# Workspace .geminiignore - Ignore patterns for Gemini CLI agent
+# ==============================================================================
+
+# Sensitive Files & Credentials
+.env
+.env.*
+*.env
+!.env.example
+!*.env.example
+
+# Dependencies & Virtual Environments
+node_modules/
+**/node_modules/
+venv/
+.venv/
+ai-dev/
+**/ai-dev/
+backend/ai-dev/
+MyAjo/backend/ai-dev/
+
+# Python Bytecode & Caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.pyc
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build Outputs & Frontend Caches
+dist/
+build/
+frontend/dist/
+MyAjo/frontend/dist/
+frontend/build/
+MyAjo/frontend/build/
+.cache/
+**/.cache/
+.vite/
+**/.vite/
+
+# Databases, Storage & Logs
+*.sqlite
+*.sqlite3
+*.db
+database/*.db
+MyAjo/database/*.db
+myajo_pgdata/
+pgdata/
+*.log
+
+# System & Version Control
+.git/
+.DS_Store
+Thumbs.db
