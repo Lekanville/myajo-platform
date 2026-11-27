@@ -31,7 +31,7 @@ class Group(Base):
     id: Mapped[id_pk]
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[Optional[str]] = mapped_column(String(1000))
-    creator_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    creator_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
     total_slots: Mapped[int] = mapped_column(Integer)
     contribution_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     cycle_frequency: Mapped[CycleFrequency] = mapped_column(Enum(CycleFrequency))

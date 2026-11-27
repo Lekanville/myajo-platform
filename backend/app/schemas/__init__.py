@@ -1,6 +1,7 @@
 from .group import GroupBase, GroupCreate, GroupRead
-from .membership import MembershipBase, MembershipCreate, MembershipRead
+from .membership import MembershipBase, MembershipCreate, MembershipJoin, MembershipRead
 from .swap import SwapRequestBase, SwapRequestCreate, SwapRequestRead
+from .token import Token, TokenPayload
 from .transaction import (
     ContributionBase,
     ContributionCreate,
@@ -20,6 +21,7 @@ __all__ = [
     "GroupRead",
     "MembershipBase",
     "MembershipCreate",
+    "MembershipJoin",
     "MembershipRead",
     "ContributionBase",
     "ContributionCreate",
@@ -30,4 +32,6 @@ __all__ = [
     "SwapRequestBase",
     "SwapRequestCreate",
     "SwapRequestRead",
+    "Token",
+    "TokenPayload",
 ]

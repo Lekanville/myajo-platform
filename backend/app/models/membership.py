@@ -21,8 +21,8 @@ class Membership(Base):
     __tablename__ = "memberships"
 
     id: Mapped[id_pk]
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
-    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"), index=True)
     role: Mapped[MemberRole] = mapped_column(Enum(MemberRole), default=MemberRole.MEMBER)
     payout_order: Mapped[int] = mapped_column(Integer)  # The slot position
     joined_at: Mapped[created_at]

@@ -24,8 +24,8 @@ class Contribution(Base):
     __tablename__ = "contributions"
 
     id: Mapped[id_pk]
-    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"))
-    membership_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"))
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"), index=True)
+    membership_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"), index=True)
     cycle_number: Mapped[int] = mapped_column(Integer)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     status: Mapped[TransactionStatus] = mapped_column(
@@ -43,8 +43,8 @@ class Payout(Base):
     __tablename__ = "payouts"
 
     id: Mapped[id_pk]
-    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"))
-    membership_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"))
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"), index=True)
+    membership_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"), index=True)
     cycle_number: Mapped[int] = mapped_column(Integer)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     status: Mapped[TransactionStatus] = mapped_column(

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,6 +15,10 @@ class MembershipBase(BaseModel):
 class MembershipCreate(MembershipBase):
     user_id: UUID
     group_id: UUID
+
+
+class MembershipJoin(BaseModel):
+    payout_order: Optional[int] = Field(None, gt=0)
 
 
 class MembershipRead(MembershipBase):

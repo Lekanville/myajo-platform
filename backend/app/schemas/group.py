@@ -1,11 +1,12 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
+from typing import List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, condecimal
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.group import CycleFrequency, GroupStatus
+from .membership import MembershipRead
 
 
 class GroupBase(BaseModel):
@@ -26,4 +27,5 @@ class GroupRead(GroupBase):
     creator_id: UUID
     status: GroupStatus
     created_at: datetime
+    members: Optional[List[MembershipRead]] = None
     model_config = ConfigDict(from_attributes=True)

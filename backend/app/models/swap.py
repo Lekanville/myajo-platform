@@ -22,9 +22,9 @@ class SwapRequest(Base):
     __tablename__ = "swap_requests"
 
     id: Mapped[id_pk]
-    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"))
-    requester_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"))
-    receiver_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"))
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id"), index=True)
+    requester_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"), index=True)
+    receiver_id: Mapped[UUID] = mapped_column(ForeignKey("memberships.id"), index=True)
     status: Mapped[SwapStatus] = mapped_column(Enum(SwapStatus), default=SwapStatus.PENDING)
     created_at: Mapped[created_at]
     updated_at: Mapped[updated_at]
