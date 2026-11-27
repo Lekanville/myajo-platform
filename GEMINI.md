@@ -78,7 +78,8 @@
 ### 3. Migrations (Alembic)
 * Async migrations configured under `alembic/` with `alembic.ini` at `MyAjo/alembic.ini`.
 * `alembic/env.py` dynamically injects the project directory into `sys.path`, loads `target_metadata = Base.metadata` from `backend.app.models`, and uses `settings.DATABASE_URL`.
-* Always test migration generation with `PYTHONPATH=. alembic revision --autogenerate -m "..."` and apply with `alembic upgrade head`.
+* Always generate migration scripts inside the container using `docker compose exec backend alembic revision --autogenerate -m "..."`.
+* When modifying SQLAlchemy models, you may generate Alembic migration scripts (`alembic revision --autogenerate`), but NEVER execute `alembic upgrade head` automatically—wait for explicit developer review.
 
 ---
 
