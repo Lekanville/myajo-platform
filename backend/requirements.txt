@@ -1,10 +1,10 @@
 fastapi
-pydantic
+pydantic[email]
 pydantic-settings
-sqlalchemy>=2.0.0
+sqlalchemy[asyncio]
 asyncpg
 alembic
-uvicorn
+uvicorn[standard]
 python-multipart
-python-jose[cryptography]
-passlib[bcrypt]
+pyjwt[crypto]
+pwdlib[argon2]
