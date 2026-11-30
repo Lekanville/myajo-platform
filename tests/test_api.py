@@ -228,9 +228,283 @@ def run_api_tests():
     assert status == 400, f"Expected 400 Bad Request, got {status}: {err}"
     print(f"✓ Correctly returned 400 Bad Request when full: {err['detail']}")
 
+    # 14. Testing Contributions (POST /api/v1/groups/{group_id}/contributions)
+    print("\n14. Testing Contribution Validation & Submission...")
+    # 14a. Non-member cannot submit
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/contributions",
+        method="POST",
+        data={"cycle_number": 1, "payment_reference": "REF_DAVID_001"},
+        headers=auth_headers4,
+    )
+    assert status == 403, f"Expected 403 Forbidden, got {status}: {err}"
+    print(f"✓ Correctly rejected non-member contribution: {err['detail']}")
+
+    # 14b. Invalid cycle number (> total_slots)
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/contributions",
+        method="POST",
+        data={"cycle_number": 4, "payment_reference": "REF_ALICE_001"},
+        headers=auth_headers1,
+    )
+    assert status == 400, f"Expected 400 Bad Request, got {status}: {err}"
+    print(f"✓ Correctly rejected out-of-bounds cycle number: {err['detail']}")
+
+    # 14c. Amount mismatch against group contribution_amount
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/contributions",
+        method="POST",
+        data={"cycle_number": 1, "amount": "40000.00", "payment_reference": "REF_ALICE_001"},
+        headers=auth_headers1,
+    )
+    assert status == 400, f"Expected 400 Bad Request, got {status}: {err}"
+    print(f"✓ Correctly rejected mismatched contribution amount: {err['detail']}")
+
+    # 14d. Alice submits valid contribution for Cycle 1
+    status, contrib_alice = make_request(
+        f"/api/v1/groups/{group_id}/contributions",
+        method="POST",
+        data={"cycle_number": 1, "payment_reference": "TXN_ALICE_PAY_1234"},
+        headers=auth_headers1,
+    )
+    assert status == 201, f"Expected 201, got {status}: {contrib_alice}"
+    assert contrib_alice["status"] == "pending"
+    assert Decimal(str(contrib_alice["amount"])) == Decimal("50000.00")
+    assert contrib_alice["payment_reference"] == "TXN_ALICE_PAY_1234"
+    alice_contrib_id = contrib_alice["id"]
+    print(f"✓ Alice successfully submitted contribution (ID: {alice_contrib_id})")
+
+    # 14e. Duplicate active contribution for same cycle returns 409 Conflict
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/contributions",
+        method="POST",
+        data={"cycle_number": 1, "payment_reference": "TXN_ALICE_DUPLICATE"},
+        headers=auth_headers1,
+    )
+    assert status == 409, f"Expected 409 Conflict, got {status}: {err}"
+    print(f"✓ Correctly prevented duplicate active contribution: {err['detail']}")
+
+    # 14f. Bob and Charlie submit contributions for Cycle 1
+    status, contrib_bob = make_request(
+        f"/api/v1/groups/{group_id}/contributions",
+        method="POST",
+        data={"cycle_number": 1, "payment_reference": "TXN_BOB_PAY_5678"},
+        headers=auth_headers2,
+    )
+    assert status == 201
+    bob_contrib_id = contrib_bob["id"]
+
+    status, contrib_charlie = make_request(
+        f"/api/v1/groups/{group_id}/contributions",
+        method="POST",
+        data={"cycle_number": 1, "payment_reference": "TXN_CHARLIE_PAY_9012"},
+        headers=auth_headers3,
+    )
+    assert status == 201
+    charlie_contrib_id = contrib_charlie["id"]
+    print("✓ Bob and Charlie submitted cycle 1 contributions")
+
+    # 15. Group Transparency Ledger & Reference Masking (GET /contributions)
+    print("\n15. Testing Transparency Ledger & Payment Reference Masking...")
+    # 15a. Non-member forbidden
+    status, err = make_request(f"/api/v1/groups/{group_id}/contributions", headers=auth_headers4)
+    assert status == 403, f"Expected 403 Forbidden, got {status}: {err}"
+
+    # 15b. Admin Alice sees raw payment references
+    status, admin_ledger = make_request(f"/api/v1/groups/{group_id}/contributions", headers=auth_headers1)
+    assert status == 200, f"Expected 200, got {status}: {admin_ledger}"
+    assert len(admin_ledger) == 3
+    alice_view_alice_ref = next(c["payment_reference"] for c in admin_ledger if c["id"] == alice_contrib_id)
+    assert alice_view_alice_ref == "TXN_ALICE_PAY_1234", f"Admin should see raw reference: {alice_view_alice_ref}"
+    print("✓ Admin sees raw payment references for all members")
+
+    # 15c. Non-admin Bob sees masked payment references
+    status, member_ledger = make_request(f"/api/v1/groups/{group_id}/contributions", headers=auth_headers2)
+    assert status == 200
+    assert len(member_ledger) == 3
+    for entry in member_ledger:
+        ref = entry["payment_reference"]
+        assert ref.startswith("***"), f"Non-admin should see masked reference, got: {ref}"
+    print("✓ Non-admin member views transparency ledger with payment references masked")
+
+    # 15d. Cycle filter
+    status, filtered_ledger = make_request(f"/api/v1/groups/{group_id}/contributions?cycle_number=2", headers=auth_headers1)
+    assert status == 200
+    assert len(filtered_ledger) == 0
+    print("✓ Cycle filter correctly filters transparency ledger")
+
+    # 16. Admin Verification of Contributions (PATCH /contributions/{id}/verify)
+    print("\n16. Testing Contribution Verification...")
+    # 16a. Non-admin cannot verify
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/contributions/{alice_contrib_id}/verify",
+        method="PATCH",
+        headers=auth_headers2,
+    )
+    assert status == 403, f"Expected 403 Forbidden, got {status}: {err}"
+    print(f"✓ Non-admin correctly forbidden from verifying: {err['detail']}")
+
+    # 16b. Admin verifies Alice, Bob, and Charlie contributions
+    for cid in [alice_contrib_id, bob_contrib_id, charlie_contrib_id]:
+        status, verified = make_request(
+            f"/api/v1/groups/{group_id}/contributions/{cid}/verify",
+            method="PATCH",
+            headers=auth_headers1,
+        )
+        assert status == 200, f"Expected 200, got {status}: {verified}"
+        assert verified["status"] == "verified"
+    print("✓ Admin successfully verified all cycle 1 contributions")
+
+    # 16c. Re-verifying returns 400 Bad Request
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/contributions/{alice_contrib_id}/verify",
+        method="PATCH",
+        headers=auth_headers1,
+    )
+    assert status == 400, f"Expected 400 Bad Request, got {status}: {err}"
+    print(f"✓ Correctly prevented re-verifying an already verified contribution: {err['detail']}")
+
+    # 17. Group Cycle Payouts (POST & GET /payouts)
+    print("\n17. Testing Pooled Payout Disbursement...")
+    # 17a. Non-admin cannot disburse
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/payouts",
+        method="POST",
+        data={"cycle_number": 1},
+        headers=auth_headers2,
+    )
+    assert status == 403, f"Expected 403 Forbidden, got {status}: {err}"
+    print(f"✓ Non-admin correctly forbidden from disbursing payout: {err['detail']}")
+
+    # 17b. Admin disburses payout for Cycle 1 (Alice holds payout_order 1, pooled = 150000.00)
+    status, payout1 = make_request(
+        f"/api/v1/groups/{group_id}/payouts",
+        method="POST",
+        data={"cycle_number": 1},
+        headers=auth_headers1,
+    )
+    assert status == 201, f"Expected 201 Created, got {status}: {payout1}"
+    assert payout1["cycle_number"] == 1
+    assert Decimal(str(payout1["amount"])) == Decimal("150000.00")
+    assert payout1["status"] == "completed"
+    assert payout1["membership_id"] == group["members"][0]["id"]
+    print(f"✓ Successfully disbursed pooled payout of 150,000.00 to slot 1 holder (ID: {payout1['id']})")
+
+    # 17c. Duplicate payout for same cycle returns 409 Conflict
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/payouts",
+        method="POST",
+        data={"cycle_number": 1},
+        headers=auth_headers1,
+    )
+    assert status == 409, f"Expected 409 Conflict, got {status}: {err}"
+    print(f"✓ Correctly prevented duplicate payout disbursement: {err['detail']}")
+
+    # 17d. View payouts ledger
+    status, payouts = make_request(f"/api/v1/groups/{group_id}/payouts", headers=auth_headers2)
+    assert status == 200
+    assert len(payouts) == 1
+    assert payouts[0]["id"] == payout1["id"]
+    print("✓ Group members can view completed cycle payouts")
+
+    # 18. Atomic & Transparent Slot Swaps (POST /swaps, GET /swaps, POST /swaps/{id}/respond)
+    print("\n18. Testing Slot Swap Proposal & Public Transparency...")
+    # 18a. Non-member cannot propose swap
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/swaps",
+        method="POST",
+        data={"receiver_id": member3["id"]},
+        headers=auth_headers4,
+    )
+    assert status == 403, f"Expected 403 Forbidden, got {status}: {err}"
+    print(f"✓ Non-member correctly forbidden from proposing swap: {err['detail']}")
+
+    # 18b. Cannot propose swap with yourself
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/swaps",
+        method="POST",
+        data={"receiver_id": member2["id"]},
+        headers=auth_headers2,
+    )
+    assert status == 400, f"Expected 400 Bad Request, got {status}: {err}"
+    print(f"✓ Correctly prevented proposing swap with self: {err['detail']}")
+
+    # 18c. Bob (slot 2) proposes swap with Charlie (slot 3)
+    status, swap_req = make_request(
+        f"/api/v1/groups/{group_id}/swaps",
+        method="POST",
+        data={"receiver_id": member3["id"]},
+        headers=auth_headers2,
+    )
+    assert status == 201, f"Expected 201 Created, got {status}: {swap_req}"
+    assert swap_req["status"] == "pending"
+    assert swap_req["requester_id"] == member2["id"]
+    assert swap_req["receiver_id"] == member3["id"]
+    swap_id = swap_req["id"]
+    print(f"✓ Bob proposed slot swap to Charlie (Swap ID: {swap_id})")
+
+    # 18d. Duplicate pending swap returns 409 Conflict
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/swaps",
+        method="POST",
+        data={"receiver_id": member3["id"]},
+        headers=auth_headers2,
+    )
+    assert status == 409, f"Expected 409 Conflict, got {status}: {err}"
+    print(f"✓ Correctly prevented duplicate pending swap request: {err['detail']}")
+
+    # 18e. Public transparency: all members see swaps
+    status, swaps_list = make_request(f"/api/v1/groups/{group_id}/swaps", headers=auth_headers1)
+    assert status == 200
+    assert len(swaps_list) >= 1
+    assert swaps_list[0]["id"] == swap_id
+    print("✓ All group members can view pending and completed swaps")
+
+    # 19. Responding to Swap Request
+    print("\n19. Testing Responding to Swap Request & Atomic Order Exchange...")
+    # 19a. Unauthorized user (Alice) cannot respond to Charlie's swap request
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/swaps/{swap_id}/respond",
+        method="POST",
+        data={"action": "accept"},
+        headers=auth_headers1,
+    )
+    assert status == 403, f"Expected 403 Forbidden, got {status}: {err}"
+    print(f"✓ Non-receiver forbidden from responding to swap: {err['detail']}")
+
+    # 19b. Charlie ACCEPTS the swap -> atomic exchange of payout_order
+    status, responded_swap = make_request(
+        f"/api/v1/groups/{group_id}/swaps/{swap_id}/respond",
+        method="POST",
+        data={"action": "accept"},
+        headers=auth_headers3,
+    )
+    assert status == 200, f"Expected 200 OK, got {status}: {responded_swap}"
+    assert responded_swap["status"] == "approved"
+    print("✓ Charlie accepted swap request")
+
+    # 19c. Verify slots swapped in group details
+    status, updated_group = make_request(f"/api/v1/groups/{group_id}", headers=auth_headers1)
+    assert status == 200
+    updated_members = {m["id"]: m["payout_order"] for m in updated_group["members"]}
+    assert updated_members[member2["id"]] == 3, f"Expected Bob to have slot 3, got {updated_members[member2['id']]}"
+    assert updated_members[member3["id"]] == 2, f"Expected Charlie to have slot 2, got {updated_members[member3['id']]}"
+    print("✓ Verified atomic payout_order exchange: Bob is now slot 3 and Charlie is now slot 2!")
+
+    # 20. Responding to already approved swap returns 400 Bad Request
+    status, err = make_request(
+        f"/api/v1/groups/{group_id}/swaps/{swap_id}/respond",
+        method="POST",
+        data={"action": "reject"},
+        headers=auth_headers3,
+    )
+    assert status == 400, f"Expected 400 Bad Request, got {status}: {err}"
+    print(f"✓ Correctly prevented responding to already approved swap: {err['detail']}")
+
     print("\n" + "=" * 60)
     print("ALL API ENDPOINT TESTS PASSED SUCCESSFULLY! 🎉")
     print("=" * 60)
+
 
 
 if __name__ == "__main__":

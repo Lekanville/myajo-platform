@@ -14,6 +14,12 @@ class ContributionBase(BaseModel):
     payment_reference: Optional[str] = None
 
 
+class ContributionSubmit(BaseModel):
+    cycle_number: int = Field(gt=0)
+    payment_reference: Optional[str] = None
+    amount: Optional[Decimal] = Field(None, gt=0, max_digits=12, decimal_places=2)
+
+
 class ContributionCreate(ContributionBase):
     group_id: UUID
     membership_id: UUID
@@ -32,6 +38,11 @@ class ContributionRead(ContributionBase):
 class PayoutBase(BaseModel):
     cycle_number: int = Field(gt=0)
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+
+
+class PayoutTrigger(BaseModel):
+    cycle_number: int = Field(gt=0)
+    amount: Optional[Decimal] = Field(None, gt=0, max_digits=12, decimal_places=2)
 
 
 class PayoutCreate(PayoutBase):

@@ -1,18 +1,24 @@
 from datetime import datetime
+from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.swap import SwapStatus
 
 
 class SwapRequestBase(BaseModel):
-    group_id: UUID
     receiver_id: UUID
+    group_id: Optional[UUID] = None
 
 
 class SwapRequestCreate(SwapRequestBase):
     pass
+
+
+class SwapRespond(BaseModel):
+    action: Optional[str] = Field(None, description="'accept' or 'reject'")
+    status: Optional[str] = Field(None, description="'approved' or 'rejected'")
 
 
 class SwapRequestRead(BaseModel):

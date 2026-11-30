@@ -14,6 +14,14 @@ from ....models.membership import MemberRole, Membership
 from ....models.user import User
 from ....schemas.group import GroupCreate, GroupRead
 from ....schemas.membership import MembershipJoin, MembershipRead
+from ....schemas.swap import SwapRequestCreate, SwapRequestRead, SwapRespond
+from ....schemas.transaction import (
+    ContributionRead,
+    ContributionSubmit,
+    PayoutRead,
+    PayoutTrigger,
+)
+from ....services import contribution_service, payout_service, swap_service
 from ...deps import get_current_user
 
 router = APIRouter()
@@ -219,3 +227,180 @@ async def join_group(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Could not join group due to a constraint conflict.",
             )
+
+
+# ==============================================================================
+# 2. Contributions & Group Transparency
+# ==============================================================================
+
+
+@router.post(
+    "/{group_id}/contributions",
+    response_model=ContributionRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit cycle contribution",
+)
+async def submit_contribution(
+    group_id: UUID,
+    payload: ContributionSubmit,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ContributionRead:
+    """Allow any group member to submit their contribution for a cycle with strict Decimal validation."""
+    return await contribution_service.submit_contribution(
+        db=db,
+        group_id=group_id,
+        current_user=current_user,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/{group_id}/contributions",
+    response_model=List[ContributionRead],
+    summary="Get group contributions transparency ledger",
+)
+async def get_group_contributions(
+    group_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    cycle_number: Optional[int] = None,
+) -> List[ContributionRead]:
+    """Group-wide transparency ledger accessible to all members, masking payment references for non-admins."""
+    return await contribution_service.get_group_contributions(
+        db=db,
+        group_id=group_id,
+        current_user=current_user,
+        cycle_number=cycle_number,
+    )
+
+
+@router.patch(
+    "/{group_id}/contributions/{contribution_id}/verify",
+    response_model=ContributionRead,
+    summary="Admin verify a pending contribution",
+)
+async def verify_contribution(
+    group_id: UUID,
+    contribution_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ContributionRead:
+    """Admin-only endpoint validating both contribution_id and group_id to mark contribution as VERIFIED."""
+    return await contribution_service.verify_contribution(
+        db=db,
+        group_id=group_id,
+        contribution_id=contribution_id,
+        current_user=current_user,
+    )
+
+
+# ==============================================================================
+# 3. Payouts
+# ==============================================================================
+
+
+@router.post(
+    "/{group_id}/payouts",
+    response_model=PayoutRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Admin disburse cycle payout",
+)
+async def disburse_payout(
+    group_id: UUID,
+    payload: PayoutTrigger,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> PayoutRead:
+    """Admin-only endpoint verifying all members contributed before disbursing pooled total to slot holder."""
+    return await payout_service.trigger_payout(
+        db=db,
+        group_id=group_id,
+        current_user=current_user,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/{group_id}/payouts",
+    response_model=List[PayoutRead],
+    summary="Get group cycle payouts",
+)
+async def get_group_payouts(
+    group_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> List[PayoutRead]:
+    """Accessible to all group members to view completed and scheduled cycle payouts."""
+    return await payout_service.get_group_payouts(
+        db=db,
+        group_id=group_id,
+        current_user=current_user,
+    )
+
+
+# ==============================================================================
+# 4. Atomic & Transparent Slot Swaps
+# ==============================================================================
+
+
+@router.post(
+    "/{group_id}/swaps",
+    response_model=SwapRequestRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Propose payout order slot swap",
+)
+async def propose_swap(
+    group_id: UUID,
+    payload: SwapRequestCreate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SwapRequestRead:
+    """Allow a group member to propose swapping payout_order with another member in the same group."""
+    return await swap_service.propose_swap(
+        db=db,
+        group_id=group_id,
+        current_user=current_user,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/{group_id}/swaps",
+    response_model=List[SwapRequestRead],
+    summary="Get group payout order swaps",
+)
+async def get_group_swaps(
+    group_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> List[SwapRequestRead]:
+    """Accessible to all group members so pending and completed slot swaps are publicly transparent."""
+    return await swap_service.get_group_swaps(
+        db=db,
+        group_id=group_id,
+        current_user=current_user,
+    )
+
+
+@router.post(
+    "/{group_id}/swaps/{swap_id}/respond",
+    response_model=SwapRequestRead,
+    summary="Respond to payout order slot swap",
+)
+async def respond_to_swap(
+    group_id: UUID,
+    swap_id: UUID,
+    payload: SwapRespond,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SwapRequestRead:
+    """Allow receiver to ACCEPT or REJECT. On ACCEPT, atomically exchanges payout slots via negative sentinel."""
+    return await swap_service.respond_to_swap(
+        db=db,
+        group_id=group_id,
+        swap_id=swap_id,
+        current_user=current_user,
+        payload=payload,
+    )
+
