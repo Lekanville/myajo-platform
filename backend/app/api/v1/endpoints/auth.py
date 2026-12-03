@@ -20,12 +20,33 @@ router = APIRouter()
     response_model=UserRead,
     status_code=status.HTTP_201_CREATED,
     summary="Register a new user",
+    response_description="User account successfully created with Argon2-hashed password.",
+    responses={
+        status.HTTP_201_CREATED: {
+            "description": "User account created successfully.",
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "Conflict: An account with this email or username already exists.",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "A user with this email address already exists."}
+                }
+            },
+        },
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "description": "Validation Error: Invalid email format, username format, or password constraints.",
+        },
+    },
 )
 async def register(
     user_in: UserCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
-    """Register a new user with Argon2 hashed password."""
+    """Register a new user with Argon2 password hashing.
+
+    Validates that both `email` and `username` are globally unique before persisting.
+    Passwords are never stored in plaintext.
+    """
     # Check for existing email or username
     existing_query = select(User).where(
         or_(User.email == user_in.email, User.username == user_in.username)
@@ -66,12 +87,40 @@ async def register(
     "/login",
     response_model=Token,
     summary="User login with JWT generation",
+    response_description="JWT access token generated upon successful credential verification.",
+    responses={
+        status.HTTP_200_OK: {
+            "description": "Authentication successful, returning bearer JWT token.",
+        },
+        status.HTTP_400_BAD_REQUEST: {
+            "description": "Bad Request: Account is deactivated or disabled.",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Inactive user account"}
+                }
+            },
+        },
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Unauthorized: Incorrect email/username or password.",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Incorrect username or password"}
+                }
+            },
+        },
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "description": "Validation Error: Missing username or password in OAuth2 form-data.",
+        },
+    },
 )
 async def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Token:
-    """Authenticate user with email or username and password, returns JWT bearer token."""
+    """Authenticate user with email or username and password, returns JWT bearer token.
+
+    Verifies Argon2 password hash against database record and issues a signed HS256 JWT access token.
+    """
     query = select(User).where(
         or_(
             User.username == form_data.username,
@@ -102,9 +151,31 @@ async def login(
     "/me",
     response_model=UserRead,
     summary="Get current authenticated user profile",
+    response_description="Profile record of the authenticated user identified by the Bearer token.",
+    responses={
+        status.HTTP_200_OK: {
+            "description": "Authenticated user profile successfully retrieved.",
+        },
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Unauthorized: Missing, invalid, or expired Bearer token.",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Could not validate credentials"}
+                }
+            },
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not Found: User profile does not exist.",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "User not found"}
+                }
+            },
+        },
+    },
 )
 async def read_current_user(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
-    """Return profile of the currently logged in user."""
+    """Return profile details of the currently logged-in user resolved from the Bearer JWT token."""
     return current_user
